@@ -1,8 +1,10 @@
 package com.astra.orderservice.order.service;
 
+import com.astra.orderservice.common.IllegalOrderStateException;
 import com.astra.orderservice.common.OrderNotFoundException;
 import com.astra.orderservice.order.domain.LineItem;
 import com.astra.orderservice.order.domain.Order;
+import com.astra.orderservice.order.domain.OrderStatus;
 import com.astra.orderservice.repository.OrderRepository;
 import java.util.List;
 import java.util.UUID;
@@ -15,9 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrderService {
 
     private final OrderRepository repository;
+    private final TransitionRuleRegistry transitionRules;
 
-    public OrderService(OrderRepository repository) {
+    public OrderService(OrderRepository repository, TransitionRuleRegistry transitionRules) {
         this.repository = repository;
+        this.transitionRules = transitionRules;
     }
 
     @Transactional
@@ -35,6 +39,17 @@ public class OrderService {
         Order order = getById(id);
         order.setCustomerName(customerName);
         order.replaceItems(items);
+        return repository.save(order);
+    }
+
+    @Transactional
+    public Order changeStatus(UUID id, OrderStatus target, String reason) {
+        Order order = getById(id);
+        if (!order.getStatus().canTransitionTo(target)) {
+            throw new IllegalOrderStateException(order.getStatus(), target);
+        }
+        transitionRules.ruleFor(target).ifPresent(rule -> rule.validate(reason));
+        order.applyStatus(target, reason);
         return repository.save(order);
     }
 

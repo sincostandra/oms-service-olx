@@ -7,17 +7,21 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.astra.orderservice.common.IllegalOrderStateException;
+import com.astra.orderservice.common.MissingTransitionDataException;
 import com.astra.orderservice.common.OrderNotFoundException;
+import com.astra.orderservice.order.domain.CancelRequiresReason;
 import com.astra.orderservice.order.domain.LineItem;
 import com.astra.orderservice.order.domain.Order;
+import com.astra.orderservice.order.domain.OrderStatus;
 import com.astra.orderservice.repository.OrderRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -27,8 +31,13 @@ class OrderServiceTest {
     @Mock
     private OrderRepository repository;
 
-    @InjectMocks
     private OrderService service;
+
+    @BeforeEach
+    void setUp() {
+        TransitionRuleRegistry rules = new TransitionRuleRegistry(List.of(new CancelRequiresReason()));
+        service = new OrderService(repository, rules);
+    }
 
     @Test
     void createPersistsOrderWithComputedTotal() {
@@ -89,5 +98,46 @@ class OrderServiceTest {
         service.delete(id);
 
         verify(repository).deleteById(id);
+    }
+
+    @Test
+    void changeStatusAppliesLegalTransition() {
+        Order order = new Order("Alice", List.of(new LineItem("Apple", 1, new BigDecimal("1.00"))));
+        when(repository.findById(order.getId())).thenReturn(Optional.of(order));
+        when(repository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Order result = service.changeStatus(order.getId(), OrderStatus.PAID, null);
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.PAID);
+    }
+
+    @Test
+    void changeStatusRejectsIllegalTransition() {
+        Order order = new Order("Alice", List.of(new LineItem("Apple", 1, new BigDecimal("1.00"))));
+        when(repository.findById(order.getId())).thenReturn(Optional.of(order));
+
+        assertThatThrownBy(() -> service.changeStatus(order.getId(), OrderStatus.SHIPPED, null))
+                .isInstanceOf(IllegalOrderStateException.class);
+    }
+
+    @Test
+    void cancelRequiresReason() {
+        Order order = new Order("Alice", List.of(new LineItem("Apple", 1, new BigDecimal("1.00"))));
+        when(repository.findById(order.getId())).thenReturn(Optional.of(order));
+
+        assertThatThrownBy(() -> service.changeStatus(order.getId(), OrderStatus.CANCELLED, "  "))
+                .isInstanceOf(MissingTransitionDataException.class);
+    }
+
+    @Test
+    void cancelWithReasonSucceeds() {
+        Order order = new Order("Alice", List.of(new LineItem("Apple", 1, new BigDecimal("1.00"))));
+        when(repository.findById(order.getId())).thenReturn(Optional.of(order));
+        when(repository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Order result = service.changeStatus(order.getId(), OrderStatus.CANCELLED, "out of stock");
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(result.getCancelReason()).isEqualTo("out of stock");
     }
 }

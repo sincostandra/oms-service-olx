@@ -13,9 +13,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.astra.orderservice.common.IllegalOrderStateException;
+import com.astra.orderservice.common.MissingTransitionDataException;
 import com.astra.orderservice.common.OrderNotFoundException;
 import com.astra.orderservice.order.domain.LineItem;
 import com.astra.orderservice.order.domain.Order;
+import com.astra.orderservice.order.domain.OrderStatus;
 import com.astra.orderservice.order.service.OrderService;
 import java.math.BigDecimal;
 import java.util.List;
@@ -166,5 +169,49 @@ class OrderControllerTest {
 
         mockMvc.perform(delete("/api/orders/{id}", id))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void changeStatusReturns200() throws Exception {
+        Order order = new Order("Alice", List.of(new LineItem("Apple", 1, new BigDecimal("1.00"))));
+        order.applyStatus(OrderStatus.PAID, null);
+        when(service.changeStatus(any(), eq(OrderStatus.PAID), any())).thenReturn(order);
+
+        mockMvc.perform(post("/api/orders/{id}/status", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"PAID\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAID"));
+    }
+
+    @Test
+    void illegalTransitionReturns409() throws Exception {
+        when(service.changeStatus(any(), eq(OrderStatus.SHIPPED), any()))
+                .thenThrow(new IllegalOrderStateException(OrderStatus.CREATED, OrderStatus.SHIPPED));
+
+        mockMvc.perform(post("/api/orders/{id}/status", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"SHIPPED\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    void cancelWithoutReasonReturns400() throws Exception {
+        when(service.changeStatus(any(), eq(OrderStatus.CANCELLED), any()))
+                .thenThrow(new MissingTransitionDataException("A reason is required to cancel an order"));
+
+        mockMvc.perform(post("/api/orders/{id}/status", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"CANCELLED\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void unknownStatusValueReturns400() throws Exception {
+        mockMvc.perform(post("/api/orders/{id}/status", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"FLYING\"}"))
+                .andExpect(status().isBadRequest());
     }
 }

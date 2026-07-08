@@ -23,6 +23,18 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.NOT_FOUND, ex.getMessage(), req);
     }
 
+    @ExceptionHandler(IllegalOrderStateException.class)
+    public ResponseEntity<ApiError> handleIllegalState(IllegalOrderStateException ex,
+            HttpServletRequest req) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), req);
+    }
+
+    @ExceptionHandler(MissingTransitionDataException.class)
+    public ResponseEntity<ApiError> handleMissingData(MissingTransitionDataException ex,
+            HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), req);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex,
             HttpServletRequest req) {

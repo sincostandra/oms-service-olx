@@ -4,6 +4,7 @@ import com.astra.orderservice.order.domain.Order;
 import com.astra.orderservice.order.service.OrderService;
 import com.astra.orderservice.order.web.dto.CreateOrderRequest;
 import com.astra.orderservice.order.web.dto.OrderResponse;
+import com.astra.orderservice.order.web.dto.StatusChangeRequest;
 import com.astra.orderservice.order.web.dto.UpdateOrderRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -52,6 +53,13 @@ public class OrderController {
     @PutMapping("/{id}")
     public OrderResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateOrderRequest request) {
         Order updated = service.update(id, request.customerName(), mapper.toLineItems(request.items()));
+        return mapper.toResponse(updated);
+    }
+
+    @PostMapping("/{id}/status")
+    public OrderResponse changeStatus(@PathVariable UUID id,
+            @Valid @RequestBody StatusChangeRequest request) {
+        Order updated = service.changeStatus(id, request.status(), request.reason());
         return mapper.toResponse(updated);
     }
 
