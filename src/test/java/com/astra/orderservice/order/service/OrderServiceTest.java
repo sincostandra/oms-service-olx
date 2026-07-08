@@ -15,12 +15,19 @@ import com.astra.orderservice.order.domain.CancelRequiresReason;
 import com.astra.orderservice.order.domain.LineItem;
 import com.astra.orderservice.order.domain.Order;
 import com.astra.orderservice.order.domain.OrderStatus;
+import com.astra.orderservice.order.query.HighestTotalStrategy;
+import com.astra.orderservice.order.query.NewestStrategy;
+import com.astra.orderservice.order.query.OldestUnpaidStrategy;
+import com.astra.orderservice.order.query.OrderQueryStrategies;
 import com.astra.orderservice.repository.OrderRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -37,7 +44,9 @@ class OrderServiceTest {
     @BeforeEach
     void setUp() {
         TransitionRuleRegistry rules = new TransitionRuleRegistry(List.of(new CancelRequiresReason()));
-        service = new OrderService(repository, rules);
+        OrderQueryStrategies strategies = new OrderQueryStrategies(List.of(
+                new NewestStrategy(), new HighestTotalStrategy(), new OldestUnpaidStrategy()));
+        service = new OrderService(repository, rules, strategies);
     }
 
     @Test
@@ -128,6 +137,22 @@ class OrderServiceTest {
 
         assertThatThrownBy(() -> service.changeStatus(order.getId(), OrderStatus.CANCELLED, "  "))
                 .isInstanceOf(MissingTransitionDataException.class);
+    }
+
+    @Test
+    void listResolvesKnownSortStrategy() {
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(Page.empty());
+
+        service.list("highest_total", 0, 20);
+
+        verify(repository).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
+    void listRejectsUnknownSort() {
+        assertThatThrownBy(() -> service.list("cheapest", 0, 20))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

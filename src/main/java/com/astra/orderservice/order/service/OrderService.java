@@ -6,10 +6,13 @@ import com.astra.orderservice.common.OrderNotFoundException;
 import com.astra.orderservice.order.domain.LineItem;
 import com.astra.orderservice.order.domain.Order;
 import com.astra.orderservice.order.domain.OrderStatus;
+import com.astra.orderservice.order.query.OrderQueryStrategies;
+import com.astra.orderservice.order.query.OrderQueryStrategy;
 import com.astra.orderservice.repository.OrderRepository;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,10 +22,13 @@ public class OrderService {
 
     private final OrderRepository repository;
     private final TransitionRuleRegistry transitionRules;
+    private final OrderQueryStrategies queryStrategies;
 
-    public OrderService(OrderRepository repository, TransitionRuleRegistry transitionRules) {
+    public OrderService(OrderRepository repository, TransitionRuleRegistry transitionRules,
+            OrderQueryStrategies queryStrategies) {
         this.repository = repository;
         this.transitionRules = transitionRules;
+        this.queryStrategies = queryStrategies;
     }
 
     @Transactional
@@ -68,7 +74,9 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Order> list(Pageable pageable) {
-        return repository.findAll(pageable);
+    public Page<Order> list(String sortKey, int page, int size) {
+        OrderQueryStrategy strategy = queryStrategies.resolve(sortKey);
+        Pageable pageable = PageRequest.of(page, size, strategy.sort());
+        return repository.findAll(strategy.filter(), pageable);
     }
 }

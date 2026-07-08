@@ -143,6 +143,24 @@ class OrderControllerTest {
     }
 
     @Test
+    void listWithSortDelegatesToService() throws Exception {
+        when(service.list(eq("highest_total"), eq(0), eq(20)))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+
+        mockMvc.perform(get("/api/orders").param("sort", "highest_total"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void listWithUnknownSortReturns400() throws Exception {
+        when(service.list(eq("cheapest"), eq(0), eq(20)))
+                .thenThrow(new IllegalArgumentException("Unknown sort option 'cheapest'"));
+
+        mockMvc.perform(get("/api/orders").param("sort", "cheapest"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void updateItemsAfterPaidReturns409() throws Exception {
         when(service.update(any(), any(), anyList()))
                 .thenThrow(new ItemsImmutableException(OrderStatus.PAID));
