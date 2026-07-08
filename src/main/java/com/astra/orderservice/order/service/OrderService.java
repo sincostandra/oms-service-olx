@@ -30,6 +30,22 @@ public class OrderService {
         return repository.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
     }
 
+    @Transactional
+    public Order update(UUID id, String customerName, List<LineItem> items) {
+        Order order = getById(id);
+        order.setCustomerName(customerName);
+        order.replaceItems(items);
+        return repository.save(order);
+    }
+
+    @Transactional
+    public void delete(UUID id) {
+        if (!repository.existsById(id)) {
+            throw new OrderNotFoundException(id);
+        }
+        repository.deleteById(id);
+    }
+
     @Transactional(readOnly = true)
     public Page<Order> list(Pageable pageable) {
         return repository.findAll(pageable);

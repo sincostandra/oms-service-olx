@@ -4,6 +4,7 @@ import com.astra.orderservice.order.domain.Order;
 import com.astra.orderservice.order.service.OrderService;
 import com.astra.orderservice.order.web.dto.CreateOrderRequest;
 import com.astra.orderservice.order.web.dto.OrderResponse;
+import com.astra.orderservice.order.web.dto.UpdateOrderRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
@@ -12,7 +13,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,5 +47,17 @@ public class OrderController {
     @GetMapping
     public Page<OrderResponse> list(Pageable pageable) {
         return service.list(pageable).map(mapper::toResponse);
+    }
+
+    @PutMapping("/{id}")
+    public OrderResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateOrderRequest request) {
+        Order updated = service.update(id, request.customerName(), mapper.toLineItems(request.items()));
+        return mapper.toResponse(updated);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable UUID id) {
+        service.delete(id);
+        return ResponseEntity.noContent().build();
     }
 }

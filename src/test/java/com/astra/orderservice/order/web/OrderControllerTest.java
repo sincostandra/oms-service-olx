@@ -4,8 +4,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -91,5 +95,76 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.error").value("Not Found"))
                 .andExpect(jsonPath("$.path").value("/api/orders/" + id));
+    }
+
+    @Test
+    void createRejectsNegativeQuantity() throws Exception {
+        mockMvc.perform(post("/api/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerName": "Alice", "items": [{"productName": "Apple", "quantity": -1, "unitPrice": 1.00}]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors['items[0].quantity']").exists());
+    }
+
+    @Test
+    void createRejectsClientSuppliedServerFields() throws Exception {
+        mockMvc.perform(post("/api/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerName": "Alice",
+                                  "totalAmount": 0.01,
+                                  "items": [{"productName": "Apple", "quantity": 1, "unitPrice": 1.00}]
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void updateReturns200WithUpdatedFields() throws Exception {
+        Order order = new Order("Bob", List.of(new LineItem("Bread", 2, new BigDecimal("2.20"))));
+        when(service.update(any(), eq("Bob"), anyList())).thenReturn(order);
+
+        mockMvc.perform(put("/api/orders/{id}", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerName": "Bob", "items": [{"productName": "Bread", "quantity": 2, "unitPrice": 2.20}]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.customerName").value("Bob"))
+                .andExpect(jsonPath("$.totalAmount").value(4.40));
+    }
+
+    @Test
+    void updateUnknownReturns404() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(service.update(any(), any(), anyList())).thenThrow(new OrderNotFoundException(id));
+
+        mockMvc.perform(put("/api/orders/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerName": "Bob", "items": [{"productName": "Bread", "quantity": 2, "unitPrice": 2.20}]}
+                                """))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deleteReturns204() throws Exception {
+        doNothing().when(service).delete(any());
+
+        mockMvc.perform(delete("/api/orders/{id}", UUID.randomUUID()))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void deleteUnknownReturns404() throws Exception {
+        UUID id = UUID.randomUUID();
+        doThrow(new OrderNotFoundException(id)).when(service).delete(id);
+
+        mockMvc.perform(delete("/api/orders/{id}", id))
+                .andExpect(status().isNotFound());
     }
 }
