@@ -1,6 +1,7 @@
 package com.astra.orderservice.order.service;
 
 import com.astra.orderservice.common.IllegalOrderStateException;
+import com.astra.orderservice.common.ItemsImmutableException;
 import com.astra.orderservice.common.OrderNotFoundException;
 import com.astra.orderservice.order.domain.LineItem;
 import com.astra.orderservice.order.domain.Order;
@@ -38,7 +39,12 @@ public class OrderService {
     public Order update(UUID id, String customerName, List<LineItem> items) {
         Order order = getById(id);
         order.setCustomerName(customerName);
-        order.replaceItems(items);
+        if (!order.hasSameItemsAs(items)) {
+            if (!order.isItemsEditable()) {
+                throw new ItemsImmutableException(order.getStatus());
+            }
+            order.replaceItems(items);
+        }
         return repository.save(order);
     }
 

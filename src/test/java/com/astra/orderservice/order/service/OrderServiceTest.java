@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.astra.orderservice.common.IllegalOrderStateException;
+import com.astra.orderservice.common.ItemsImmutableException;
 import com.astra.orderservice.common.MissingTransitionDataException;
 import com.astra.orderservice.common.OrderNotFoundException;
 import com.astra.orderservice.order.domain.CancelRequiresReason;
@@ -127,6 +128,30 @@ class OrderServiceTest {
 
         assertThatThrownBy(() -> service.changeStatus(order.getId(), OrderStatus.CANCELLED, "  "))
                 .isInstanceOf(MissingTransitionDataException.class);
+    }
+
+    @Test
+    void itemsAreImmutableAfterPaid() {
+        Order order = new Order("Alice", List.of(new LineItem("Apple", 1, new BigDecimal("1.00"))));
+        order.applyStatus(OrderStatus.PAID, null);
+        when(repository.findById(order.getId())).thenReturn(Optional.of(order));
+
+        assertThatThrownBy(() -> service.update(order.getId(), "Alice",
+                List.of(new LineItem("Banana", 2, new BigDecimal("2.00")))))
+                .isInstanceOf(ItemsImmutableException.class);
+    }
+
+    @Test
+    void customerNameEditableAfterPaidWhenItemsUnchanged() {
+        Order order = new Order("Alice", List.of(new LineItem("Apple", 1, new BigDecimal("1.00"))));
+        order.applyStatus(OrderStatus.PAID, null);
+        when(repository.findById(order.getId())).thenReturn(Optional.of(order));
+        when(repository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Order result = service.update(order.getId(), "Alice Smith",
+                List.of(new LineItem("Apple", 1, new BigDecimal("1.00"))));
+
+        assertThat(result.getCustomerName()).isEqualTo("Alice Smith");
     }
 
     @Test

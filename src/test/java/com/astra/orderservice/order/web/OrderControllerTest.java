@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.astra.orderservice.common.IllegalOrderStateException;
+import com.astra.orderservice.common.ItemsImmutableException;
 import com.astra.orderservice.common.MissingTransitionDataException;
 import com.astra.orderservice.common.OrderNotFoundException;
 import com.astra.orderservice.order.domain.LineItem;
@@ -139,6 +140,20 @@ class OrderControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.customerName").value("Bob"))
                 .andExpect(jsonPath("$.totalAmount").value(4.40));
+    }
+
+    @Test
+    void updateItemsAfterPaidReturns409() throws Exception {
+        when(service.update(any(), any(), anyList()))
+                .thenThrow(new ItemsImmutableException(OrderStatus.PAID));
+
+        mockMvc.perform(put("/api/orders/{id}", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerName": "Bob", "items": [{"productName": "Bread", "quantity": 2, "unitPrice": 2.20}]}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
     }
 
     @Test

@@ -74,6 +74,27 @@ public class Order {
                 .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
     }
 
+    /** True if the given items match the current items in order, quantity and price. */
+    public boolean hasSameItemsAs(List<LineItem> candidate) {
+        if (candidate.size() != items.size()) {
+            return false;
+        }
+        for (int i = 0; i < items.size(); i++) {
+            LineItem current = items.get(i);
+            LineItem other = candidate.get(i);
+            if (!current.getProductName().equals(other.getProductName())
+                    || current.getQuantity() != other.getQuantity()
+                    || current.getUnitPrice().compareTo(other.getUnitPrice()) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public boolean isItemsEditable() {
+        return status == OrderStatus.CREATED;
+    }
+
     /** Applies a status change; caller is responsible for legality/rule checks. */
     public void applyStatus(OrderStatus target, String reason) {
         this.status = target;
