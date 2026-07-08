@@ -1,0 +1,37 @@
+package com.astra.orderservice.order.service;
+
+import com.astra.orderservice.common.OrderNotFoundException;
+import com.astra.orderservice.order.domain.LineItem;
+import com.astra.orderservice.order.domain.Order;
+import com.astra.orderservice.repository.OrderRepository;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class OrderService {
+
+    private final OrderRepository repository;
+
+    public OrderService(OrderRepository repository) {
+        this.repository = repository;
+    }
+
+    @Transactional
+    public Order create(String customerName, List<LineItem> items) {
+        return repository.save(new Order(customerName, items));
+    }
+
+    @Transactional(readOnly = true)
+    public Order getById(UUID id) {
+        return repository.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Order> list(Pageable pageable) {
+        return repository.findAll(pageable);
+    }
+}

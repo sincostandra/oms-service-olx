@@ -1,0 +1,48 @@
+package com.astra.orderservice.order.web;
+
+import com.astra.orderservice.order.domain.Order;
+import com.astra.orderservice.order.service.OrderService;
+import com.astra.orderservice.order.web.dto.CreateOrderRequest;
+import com.astra.orderservice.order.web.dto.OrderResponse;
+import jakarta.validation.Valid;
+import java.net.URI;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/orders")
+public class OrderController {
+
+    private final OrderService service;
+    private final OrderMapper mapper;
+
+    public OrderController(OrderService service, OrderMapper mapper) {
+        this.service = service;
+        this.mapper = mapper;
+    }
+
+    @PostMapping
+    public ResponseEntity<OrderResponse> create(@Valid @RequestBody CreateOrderRequest request) {
+        Order created = service.create(request.customerName(), mapper.toLineItems(request.items()));
+        OrderResponse body = mapper.toResponse(created);
+        return ResponseEntity.created(URI.create("/api/orders/" + created.getId())).body(body);
+    }
+
+    @GetMapping("/{id}")
+    public OrderResponse getById(@PathVariable UUID id) {
+        return mapper.toResponse(service.getById(id));
+    }
+
+    @GetMapping
+    public Page<OrderResponse> list(Pageable pageable) {
+        return service.list(pageable).map(mapper::toResponse);
+    }
+}
